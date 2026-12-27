@@ -22,6 +22,9 @@ internal sealed class SetupConfig
     public bool RunAfterInstall = true;
     public bool AllowChangeDir = true;
     public bool RequireAdmin = false;
+    public string ThemeColor = "#167C4A";
+    public bool ShowLicense = false;
+    public string LicenseText = "";
 
     public static SetupConfig Load()
     {
@@ -52,6 +55,9 @@ internal sealed class SetupConfig
                         case "run_after_install": c.RunAfterInstall = value == "1"; break;
                         case "allow_change_dir": c.AllowChangeDir = value == "1"; break;
                         case "require_admin": c.RequireAdmin = value == "1"; break;
+                        case "theme_color": c.ThemeColor = value; break;
+                        case "show_license": c.ShowLicense = value == "1"; break;
+                        case "license_text": c.LicenseText = value; break;
                     }
                 }
             }
@@ -70,14 +76,16 @@ internal sealed class InstallerForm : Form
     private Label status;
     private Button install;
     private Button browse;
+    private CheckBox acceptLicense;
+    private string shortcutWarnings = "";
 
     public InstallerForm(SetupConfig c)
     {
         config = c;
         Text = "Cài đặt " + c.AppName;
-        Width = 620;
-        Height = 410;
-        MinimumSize = new Size(620, 410);
+        Width = 660;
+        Height = c.ShowLicense ? 510 : 450;
+        MinimumSize = new Size(660, c.ShowLicense ? 510 : 450);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.White;
@@ -141,18 +149,46 @@ internal sealed class InstallerForm : Form
 
         install = new Button();
         install.Text = "Cài đặt";
-        install.BackColor = Color.FromArgb(22, 124, 74);
+        install.BackColor = ParseThemeColor(c.ThemeColor);
         install.ForeColor = Color.White;
         install.FlatStyle = FlatStyle.Flat;
-        install.SetBounds(385, 345, 92, 34);
+        install.SetBounds(405, c.ShowLicense ? 445 : 385, 105, 34);
         install.Click += InstallClick;
         Controls.Add(install);
 
         Button cancel = new Button();
         cancel.Text = "Thoát";
-        cancel.SetBounds(486, 345, 92, 34);
+        cancel.SetBounds(520, c.ShowLicense ? 445 : 385, 92, 34);
         cancel.Click += delegate { Close(); };
         Controls.Add(cancel);
+
+        if (c.ShowLicense)
+        {
+            acceptLicense = new CheckBox();
+            acceptLicense.Text = "Tôi đã đọc và đồng ý với điều khoản sử dụng";
+            acceptLicense.SetBounds(30, 345, 580, 25);
+            Controls.Add(acceptLicense);
+            TextBox license = new TextBox();
+            license.Multiline = true;
+            license.ReadOnly = true;
+            license.ScrollBars = ScrollBars.Vertical;
+            license.Text = c.LicenseText;
+            license.SetBounds(30, 405, 580, 32);
+            license.Visible = false;
+            Controls.Add(license);
+            Label licenseLabel = new Label();
+            licenseLabel.Text = "Điều khoản: " + (String.IsNullOrWhiteSpace(c.LicenseText) ? "Vui lòng đọc và đồng ý." : "Đã cung cấp điều khoản trong cấu hình.");
+            licenseLabel.SetBounds(30, 375, 580, 22);
+            Controls.Add(licenseLabel);
+            acceptLicense.CheckedChanged += delegate { install.Enabled = acceptLicense.Checked; };
+            install.Enabled = false;
+        }
+    }
+
+    private static Color ParseThemeColor(string value)
+    {
+        try { return ColorTranslator.FromHtml(value); }
+        catch { return Color.FromArgb(22, 124, 74); }
     }
 
     private string DefaultFolder()
@@ -195,6 +231,11 @@ internal sealed class InstallerForm : Form
                 return;
         }
 
+        if (config.ShowLicense && (acceptLicense == null || !acceptLicense.Checked))
+        {
+            MessageBox.Show(this, "Bạn cần đồng ý với điều khoản trước khi cài đặt.", "Điều khoản", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         install.Enabled = false;
         browse.Enabled = false;
         progress.Visible = true;
@@ -239,18 +280,26 @@ internal sealed class InstallerForm : Form
             if (!String.IsNullOrEmpty(appTarget) && File.Exists(appTarget))
             {
                 if (desktop.Checked)
-                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+                {
+                    try { CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), config.AppName + ".lnk"), appTarget, dest, appIcon, ""); }
+                    catch (Exception shortcutEx) { shortcutWarnings += "Desktop: " + shortcutEx.Message + Environment.NewLine; }
+                }
                 if (startMenu.Checked)
-                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+                {
+                    try { CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, config.AppName + ".lnk"), appTarget, dest, appIcon, ""); }
+                    catch (Exception shortcutEx) { shortcutWarnings += "Start Menu: " + shortcutEx.Message + Environment.NewLine; }
+                }
             }
-            if (startMenu.Checked)
-                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, "Gỡ cài đặt.lnk"), uninstaller, dest, uninstaller, "--uninstall");
+            // Uninstaller remains available through Windows Apps & Features; skip a fragile extra Start Menu link.
 
             currentStage = "Đăng ký gỡ cài đặt trong Windows";
             RegisterUninstall(dest, uninstaller);
             status.Text = "Cài đặt hoàn tất.";
             progress.Value = progress.Maximum;
-            MessageBox.Show(this, "Đã cài đặt " + config.AppName + " tại:\n" + dest, "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string successMessage = "Đã cài đặt " + config.AppName + " tại:\n" + dest;
+            if (!String.IsNullOrEmpty(shortcutWarnings))
+                successMessage += "\n\nMột số shortcut không tạo được:\n" + shortcutWarnings;
+            MessageBox.Show(this, successMessage, "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             currentStage = "Khởi chạy ứng dụng";
             if (config.RunAfterInstall && !String.IsNullOrWhiteSpace(config.AppExe))
