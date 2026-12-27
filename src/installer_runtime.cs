@@ -541,12 +541,8 @@ internal static class Program
         RegisterUninstallStatic(config, dest, uninstaller);
         WriteSilentLog(config, "Installation completed successfully.");
 
-        if (config.RunAfterInstall && !String.IsNullOrWhiteSpace(config.AppExe))
-        {
-            string exe = Path.Combine(dest, config.AppExe);
-            if (File.Exists(exe))
-                Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dest });
-        }
+        // Silent deployments do not auto-launch the installed application.
+        WriteSilentLog(config, "Silent mode: skipped automatic application launch.");
     }
 
     private static void RegisterUninstallStatic(SetupConfig config, string dest, string uninstaller)
