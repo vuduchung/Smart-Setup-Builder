@@ -82,6 +82,7 @@ def build_setup_exe(project: dict[str, Any]) -> Path:
         "publisher": str(project.get("publisher") or ""),
         "description": str(project.get("description") or ""),
         "app_exe": str(project.get("app_exe") or "").strip(),
+        "install_dir": str(project.get("install_dir") or "").strip(),
         "desktop_shortcut": bool(project.get("desktop_shortcut", True)),
         "start_menu_shortcut": bool(project.get("start_menu_shortcut", True)),
         "run_after_install": bool(project.get("run_after_install", True)),
