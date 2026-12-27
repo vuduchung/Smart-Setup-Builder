@@ -16,6 +16,7 @@ internal sealed class SetupConfig
     public string Publisher = "";
     public string Description = "";
     public string AppExe = "";
+    public string InstallDir = "";
     public bool DesktopShortcut = true;
     public bool StartMenuShortcut = true;
     public bool RunAfterInstall = true;
@@ -45,6 +46,7 @@ internal sealed class SetupConfig
                         case "publisher": c.Publisher = value; break;
                         case "description": c.Description = value; break;
                         case "app_exe": c.AppExe = value; break;
+                        case "install_dir": c.InstallDir = value; break;
                         case "desktop_shortcut": c.DesktopShortcut = value == "1"; break;
                         case "start_menu_shortcut": c.StartMenuShortcut = value == "1"; break;
                         case "run_after_install": c.RunAfterInstall = value == "1"; break;
@@ -160,6 +162,12 @@ internal sealed class InstallerForm : Form
             basePath = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         else
             basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+        string configured = config.InstallDir ?? "";
+        configured = configured.Replace("{autopf}", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+        configured = configured.Replace("{localappdata}", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        configured = configured.Replace("{#MyAppName}", config.AppName);
+        if (!String.IsNullOrWhiteSpace(configured) && !configured.Contains("{app}"))
+            return Path.GetFullPath(configured);
         return Path.Combine(basePath, config.AppName);
     }
 
