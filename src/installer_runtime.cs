@@ -22,6 +22,7 @@ internal sealed class SetupConfig
     public bool RunAfterInstall = true;
     public bool AllowChangeDir = true;
     public bool RequireAdmin = false;
+    public bool EnableSilent = true;
     public string ThemeColor = "#167C4A";
     public bool ShowLicense = false;
     public string LicenseText = "";
@@ -55,6 +56,7 @@ internal sealed class SetupConfig
                         case "run_after_install": c.RunAfterInstall = value == "1"; break;
                         case "allow_change_dir": c.AllowChangeDir = value == "1"; break;
                         case "require_admin": c.RequireAdmin = value == "1"; break;
+                        case "enable_silent": c.EnableSilent = value == "1"; break;
                         case "theme_color": c.ThemeColor = value; break;
                         case "show_license": c.ShowLicense = value == "1"; break;
                         case "license_text": c.LicenseText = value; break;
@@ -403,10 +405,57 @@ internal static class Program
     private static void Main(string[] args)
     {
         SetupConfig config = SetupConfig.Load();
-        if (Array.IndexOf(args, "--uninstall") >= 0)
+        bool silent = HasArg(args, "/S") || HasArg(args, "/silent") ||
+                      HasArg(args, "--silent") || HasArg(args, "/verysilent");
+        bool acceptLicense = HasArg(args, "--accept-license");
+
+        if (HasArg(args, "--uninstall"))
         {
-            if (MessageBox.Show("Bạn có chắc muốn gỡ " + config.AppName + " khỏi máy tính?", "Gỡ cài đặt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (silent) Uninstall(config);
+            else if (MessageBox.Show("Bạn có chắc muốn gỡ " + config.AppName + " khỏi máy tính?", "Gỡ cài đặt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 Uninstall(config);
+            return;
+        }
+
+        if (silent)
+        {
+            if (!config.EnableSilent)
+            {
+                WriteSilentLog(config, "ERROR: Silent Install chưa được bật trong cấu hình.");
+                Environment.ExitCode = 2;
+                return;
+            }
+            if (config.ShowLicense && !acceptLicense)
+            {
+                WriteSilentLog(config, "ERROR: Bộ cài yêu cầu điều khoản. Hãy thêm tham số --accept-license sau khi đã chấp thuận điều khoản.");
+                Environment.ExitCode = 3;
+                return;
+            }
+            if (config.RequireAdmin && !IsAdministrator())
+            {
+                try
+                {
+                    ProcessStartInfo elevated = new ProcessStartInfo(Application.ExecutablePath, BuildElevatedArguments(args));
+                    elevated.Verb = "runas";
+                    Process.Start(elevated);
+                }
+                catch (Exception ex)
+                {
+                    WriteSilentLog(config, "ERROR: Không thể yêu cầu quyền Administrator: " + ex);
+                    Environment.ExitCode = 4;
+                }
+                return;
+            }
+            try
+            {
+                SilentInstall(config);
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                WriteSilentLog(config, "ERROR: " + ex);
+                Environment.ExitCode = 1;
+            }
             return;
         }
 
@@ -421,6 +470,125 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new InstallerForm(config));
+    }
+
+    private static bool HasArg(string[] args, string value)
+    {
+        foreach (string arg in args)
+            if (String.Equals(arg, value, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    private static string BuildElevatedArguments(string[] args)
+    {
+        StringBuilder result = new StringBuilder();
+        foreach (string arg in args)
+        {
+            if (result.Length > 0) result.Append(" ");
+            result.Append("\\\"").Append((arg ?? "").Replace("\\", "\\\\").Replace("\\\"", "\\\\\\\"")).Append("\\\"");
+        }
+        return result.ToString();
+    }
+
+    private static void WriteSilentLog(SetupConfig config, string message)
+    {
+        try
+        {
+            string log = Path.Combine(Path.GetTempPath(), "SmartSetup_" + RegexSafe(config.AppName) + "_silent.log");
+            File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine, Encoding.UTF8);
+        }
+        catch { }
+    }
+
+    private static string RegexSafe(string value)
+    {
+        StringBuilder result = new StringBuilder();
+        foreach (char ch in value ?? "Application")
+            result.Append(Char.IsLetterOrDigit(ch) || ch == '-' || ch == '_' ? ch : '_');
+        return result.ToString();
+    }
+
+    private static void SilentInstall(SetupConfig config)
+    {
+        string dest = Path.GetFullPath(new InstallerPathHelper(config).DefaultFolder);
+        WriteSilentLog(config, "Starting silent install to: " + dest);
+        Directory.CreateDirectory(dest);
+        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload.zip"))
+        {
+            if (stream == null) throw new Exception("Không tìm thấy dữ liệu cài đặt Payload.zip.");
+            using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    if (String.IsNullOrEmpty(entry.Name)) continue;
+                    string target = Path.GetFullPath(Path.Combine(dest, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                    string root = dest.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Gói cài đặt chứa đường dẫn không an toàn.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    entry.ExtractToFile(target, true);
+                }
+            }
+        }
+
+        string uninstaller = Path.Combine(dest, "uninstall.exe");
+        File.Copy(Application.ExecutablePath, uninstaller, true);
+        string appTarget = String.IsNullOrWhiteSpace(config.AppExe) ? null : Path.Combine(dest, config.AppExe);
+        string appIcon = Path.Combine(dest, "_smartsetup_app.ico");
+        if (!File.Exists(appIcon)) appIcon = Application.ExecutablePath;
+
+        if (!String.IsNullOrEmpty(appTarget) && File.Exists(appTarget))
+        {
+            if (config.DesktopShortcut)
+                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+            if (config.StartMenuShortcut)
+                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+        }
+        RegisterUninstallStatic(config, dest, uninstaller);
+        WriteSilentLog(config, "Installation completed successfully.");
+
+        if (config.RunAfterInstall && !String.IsNullOrWhiteSpace(config.AppExe))
+        {
+            string exe = Path.Combine(dest, config.AppExe);
+            if (File.Exists(exe))
+                Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dest });
+        }
+    }
+
+    private static void RegisterUninstallStatic(SetupConfig config, string dest, string uninstaller)
+    {
+        string keyName = @"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SmartSetup_" + config.AppName;
+        using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyName))
+        {
+            key.SetValue("DisplayName", config.AppName);
+            key.SetValue("DisplayVersion", config.Version);
+            key.SetValue("Publisher", config.Publisher);
+            key.SetValue("InstallLocation", dest);
+            key.SetValue("UninstallString", "\\\"" + uninstaller + "\\\" --uninstall");
+            key.SetValue("DisplayIcon", uninstaller);
+        }
+    }
+
+    private sealed class InstallerPathHelper
+    {
+        private readonly SetupConfig config;
+        public InstallerPathHelper(SetupConfig c) { config = c; }
+        public string DefaultFolder
+        {
+            get
+            {
+                string basePath = config.RequireAdmin
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+                string configured = config.InstallDir ?? "";
+                configured = configured.Replace("{autopf}", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+                configured = configured.Replace("{localappdata}", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                configured = configured.Replace("{#MyAppName}", config.AppName);
+                if (!String.IsNullOrWhiteSpace(configured) && !configured.Contains("{app}"))
+                    return Path.GetFullPath(configured);
+                return Path.Combine(basePath, config.AppName);
+            }
+        }
     }
 
     private static bool IsAdministrator()
