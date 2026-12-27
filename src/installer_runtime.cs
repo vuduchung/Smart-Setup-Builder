@@ -481,13 +481,7 @@ internal static class Program
 
     private static string BuildElevatedArguments(string[] args)
     {
-        StringBuilder result = new StringBuilder();
-        foreach (string arg in args)
-        {
-            if (result.Length > 0) result.Append(" ");
-            result.Append("\\\"").Append((arg ?? "").Replace("\\", "\\\\").Replace("\\\"", "\\\\\\\"")).Append("\\\"");
-        }
-        return result.ToString();
+        return String.Join(" ", args);
     }
 
     private static void WriteSilentLog(SetupConfig config, string message)
@@ -557,14 +551,14 @@ internal static class Program
 
     private static void RegisterUninstallStatic(SetupConfig config, string dest, string uninstaller)
     {
-        string keyName = @"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SmartSetup_" + config.AppName;
+        string keyName = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartSetup_" + config.AppName;
         using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyName))
         {
             key.SetValue("DisplayName", config.AppName);
             key.SetValue("DisplayVersion", config.Version);
             key.SetValue("Publisher", config.Publisher);
             key.SetValue("InstallLocation", dest);
-            key.SetValue("UninstallString", "\\\"" + uninstaller + "\\\" --uninstall");
+            key.SetValue("UninstallString", "\"" + uninstaller + "\" --uninstall");
             key.SetValue("DisplayIcon", uninstaller);
         }
     }
