@@ -89,6 +89,9 @@ def build_setup_exe(project: dict[str, Any]) -> Path:
         "run_after_install": bool(project.get("run_after_install", True)),
         "allow_change_dir": bool(project.get("allow_change_dir", True)),
         "require_admin": bool(project.get("require_admin", False)),
+        "theme_color": str(project.get("theme_color") or "#167C4A"),
+        "show_license": bool(project.get("show_license", False)),
+        "license_text": str(project.get("license_text") or ""),
     }
 
     with tempfile.TemporaryDirectory(prefix="SmartSetupBuild_") as temp:
@@ -111,6 +114,10 @@ def build_setup_exe(project: dict[str, Any]) -> Path:
         ]
         if setup_icon and setup_icon.is_file():
             command.append("/win32icon:" + str(setup_icon))
+        for field, resource_name in [("logo_image", "LogoImage"), ("welcome_image", "WelcomeImage")]:
+            image_path = Path(str(project.get(field) or ""))
+            if image_path.is_file():
+                command.append("/resource:" + str(image_path) + "," + resource_name)
         command.append(str(RUNTIME_SOURCE))
         result = subprocess.run(
             command, cwd=str(ROOT), capture_output=True, text=True,
