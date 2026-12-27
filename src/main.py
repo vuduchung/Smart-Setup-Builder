@@ -179,7 +179,10 @@ class SetupBuilder(QMainWindow):
         self._field(form, "Ảnh chào mừng / banner", self._path_row(self.welcome_image, "Chọn ảnh...", lambda: self.choose_image(self.welcome_image)))
         outer.addLayout(form)
         outer.addWidget(self.show_license)
-        outer.addWidget(QLabel("Điều khoản hiển thị trong hộp thoại trước khi cài đặt:"))
+        self.license_text.textChanged.connect(
+            lambda: self.show_license.setChecked(True) if self.license_text.toPlainText().strip() and not self.show_license.isChecked() else None
+        )
+        outer.addWidget(QLabel("Điều khoản hiển thị trong hộp thoại trước khi cài đặt (có nội dung sẽ tự bật yêu cầu đồng ý):"))
         outer.addWidget(self.license_text, 1)
         note = QLabel("Hỗ trợ PNG, JPG, BMP. Ảnh và màu sắc được nhúng vào Setup.exe.")
         note.setObjectName("hint")
@@ -254,7 +257,7 @@ class SetupBuilder(QMainWindow):
             "theme_color": self.theme_color.text().strip() or "#167C4A",
             "logo_image": self.logo_image.text().strip(),
             "welcome_image": self.welcome_image.text().strip(),
-            "show_license": self.show_license.isChecked(),
+            "show_license": self.show_license.isChecked() or bool(self.license_text.toPlainText().strip()),
             "license_text": self.license_text.toPlainText(),
             "allow_change_dir": self.allow_dir.isChecked(),
             "desktop_shortcut": self.desktop.isChecked(),
