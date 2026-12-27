@@ -166,7 +166,7 @@ class SetupBuilder(QMainWindow):
     def _tab_appearance(self) -> None:
         page = QWidget()
         outer = QVBoxLayout(page)
-        outer.addWidget(QLabel("V1 sử dụng giao diện cài đặt hiện đại mặc định của Inno Setup."))
+        outer.addWidget(QLabel("Bộ cài sử dụng giao diện Windows Forms riêng, được biên dịch trực tiếp thành Setup.exe."))
         outer.addWidget(QLabel("Tùy chỉnh logo, ảnh chào mừng, màu sắc và điều khoản sẽ được bổ sung ở phiên bản tiếp theo."))
         outer.addStretch()
         self.tabs.addTab(page, "4. Giao diện")
@@ -177,7 +177,7 @@ class SetupBuilder(QMainWindow):
         self.admin = QCheckBox("Yêu cầu quyền Administrator khi cài đặt")
         self.admin.setChecked(True)
         outer.addWidget(self.admin)
-        outer.addWidget(QLabel("Nén LZMA2 mức cao được bật mặc định trong script Inno Setup."))
+        outer.addWidget(QLabel("Bộ cài tự giải nén dữ liệu ZIP tích hợp bên trong, không cần Inno Setup."))
         outer.addWidget(QLabel("Tính năng mật khẩu, Registry, lệnh trước/sau cài đặt và Silent Install sẽ được mở rộng ở bản tiếp theo."))
         outer.addStretch()
         self.tabs.addTab(page, "5. Nâng cao")
