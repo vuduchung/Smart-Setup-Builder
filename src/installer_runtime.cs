@@ -170,11 +170,11 @@ internal sealed class InstallerForm : Form
         {
             acceptLicense = new CheckBox();
             acceptLicense.Text = "Tôi đã đọc và đồng ý với điều khoản sử dụng";
-            acceptLicense.SetBounds(30, 345, 580, 25);
+            acceptLicense.SetBounds(30, 345 + bannerOffset, 580, 25);
             Controls.Add(acceptLicense);
             Button viewLicense = new Button();
             viewLicense.Text = "Xem điều khoản";
-            viewLicense.SetBounds(30, 375, 125, 28);
+            viewLicense.SetBounds(30, 375 + bannerOffset, 125, 28);
             viewLicense.Click += delegate {
                 MessageBox.Show(this, String.IsNullOrWhiteSpace(c.LicenseText) ? "Không có nội dung điều khoản." : c.LicenseText,
                     "Điều khoản sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Information);
