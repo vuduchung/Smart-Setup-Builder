@@ -166,9 +166,24 @@ class SetupBuilder(QMainWindow):
     def _tab_appearance(self) -> None:
         page = QWidget()
         outer = QVBoxLayout(page)
-        outer.addWidget(QLabel("Bộ cài sử dụng giao diện Windows Forms riêng, được biên dịch trực tiếp thành Setup.exe."))
-        outer.addWidget(QLabel("Tùy chỉnh logo, ảnh chào mừng, màu sắc và điều khoản sẽ được bổ sung ở phiên bản tiếp theo."))
-        outer.addStretch()
+        form = QFormLayout()
+        self.theme_color = QLineEdit("#167C4A")
+        self.logo_image = QLineEdit()
+        self.welcome_image = QLineEdit()
+        self.show_license = QCheckBox("Yêu cầu người dùng đồng ý điều khoản trước khi cài")
+        self.license_text = QTextEdit()
+        self.license_text.setPlaceholderText("Nhập điều khoản sử dụng, bản quyền hoặc ghi chú cài đặt...")
+        self.license_text.setMinimumHeight(150)
+        self._field(form, "Màu nút chính (HEX)", self.theme_color)
+        self._field(form, "Logo nhà phát hành", self._path_row(self.logo_image, "Chọn ảnh...", lambda: self.choose_image(self.logo_image)))
+        self._field(form, "Ảnh chào mừng / banner", self._path_row(self.welcome_image, "Chọn ảnh...", lambda: self.choose_image(self.welcome_image)))
+        outer.addLayout(form)
+        outer.addWidget(self.show_license)
+        outer.addWidget(QLabel("Điều khoản hiển thị trong hộp thoại trước khi cài đặt:"))
+        outer.addWidget(self.license_text, 1)
+        note = QLabel("Hỗ trợ PNG, JPG, BMP. Ảnh và màu sắc được nhúng vào Setup.exe.")
+        note.setObjectName("hint")
+        outer.addWidget(note)
         self.tabs.addTab(page, "4. Giao diện")
 
     def _tab_advanced(self) -> None:
@@ -219,6 +234,11 @@ class SetupBuilder(QMainWindow):
         if path:
             target.setText(path)
 
+    def choose_image(self, target: QLineEdit) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn hình ảnh giao diện", "", "Images (*.png *.jpg *.jpeg *.bmp)")
+        if path:
+            target.setText(path)
+
     def _collect(self) -> dict:
         return {
             "app_name": self.name.text().strip(),
@@ -231,6 +251,11 @@ class SetupBuilder(QMainWindow):
             "app_exe": self.app_exe.text().strip(),
             "app_icon": self.app_icon.text().strip(),
             "setup_icon": self.setup_icon.text().strip(),
+            "theme_color": self.theme_color.text().strip() or "#167C4A",
+            "logo_image": self.logo_image.text().strip(),
+            "welcome_image": self.welcome_image.text().strip(),
+            "show_license": self.show_license.isChecked(),
+            "license_text": self.license_text.toPlainText(),
             "allow_change_dir": self.allow_dir.isChecked(),
             "desktop_shortcut": self.desktop.isChecked(),
             "start_menu_shortcut": self.start_menu.isChecked(),
@@ -249,6 +274,11 @@ class SetupBuilder(QMainWindow):
         self.app_exe.setText(str(data.get("app_exe", "")))
         self.app_icon.setText(str(data.get("app_icon", "")))
         self.setup_icon.setText(str(data.get("setup_icon", "")))
+        self.theme_color.setText(str(data.get("theme_color", "#167C4A")))
+        self.logo_image.setText(str(data.get("logo_image", "")))
+        self.welcome_image.setText(str(data.get("welcome_image", "")))
+        self.show_license.setChecked(bool(data.get("show_license", False)))
+        self.license_text.setPlainText(str(data.get("license_text", "")))
         self.allow_dir.setChecked(bool(data.get("allow_change_dir", True)))
         self.desktop.setChecked(bool(data.get("desktop_shortcut", True)))
         self.start_menu.setChecked(bool(data.get("start_menu_shortcut", True)))
