@@ -117,11 +117,21 @@ class SetupBuilder(QMainWindow):
         self._field(form, "Phiên bản", self.version)
         self._field(form, "Nhà phát hành", self.publisher)
         self._field(form, "Mô tả", self.description)
-        self._field(form, "Thư mục/file nguồn *", self._path_row(self.source, "Chọn...", self.choose_source))
+        source_row = QWidget()
+        source_layout = QHBoxLayout(source_row)
+        source_layout.setContentsMargins(0, 0, 0, 0)
+        source_layout.addWidget(self.source, 1)
+        self.folder_btn = QPushButton("Chọn thư mục...")
+        self.folder_btn.clicked.connect(self.choose_source_folder)
+        self.exe_btn = QPushButton("Chọn file EXE...")
+        self.exe_btn.clicked.connect(self.choose_source_exe)
+        source_layout.addWidget(self.folder_btn)
+        source_layout.addWidget(self.exe_btn)
+        self._field(form, "Thư mục / file EXE *", source_row)
         self._field(form, "Lưu Setup tại *", self._path_row(self.output, "Chọn...", self.choose_output))
         outer.addLayout(form)
         outer.addStretch()
-        note = QLabel("Hỗ trợ đóng gói toàn bộ thư mục ứng dụng hoặc một file EXE đơn lẻ.")
+        note = QLabel("Chọn thư mục để đóng gói toàn bộ ứng dụng, hoặc chọn trực tiếp một file EXE. Hai lựa chọn luôn hiển thị, không cần Cancel.")
         note.setObjectName("hint")
         outer.addWidget(note)
         self.tabs.addTab(page, "1. Phần mềm")
@@ -218,14 +228,29 @@ class SetupBuilder(QMainWindow):
             QCheckBox { spacing: 10px; padding: 8px 2px; }
         """)
 
-    def choose_source(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Chọn thư mục phần mềm")
+    def choose_source_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(
+            self,
+            "Chọn thư mục phần mềm",
+            self.source.text().strip() if Path(self.source.text().strip()).is_dir() else str(Path.home()),
+            QFileDialog.Option.ShowDirsOnly
+        )
         if path:
             self.source.setText(path)
-            return
-        file_path, _ = QFileDialog.getOpenFileName(self, "Chọn một file EXE", "", "Executable (*.exe);;All files (*.*)")
+
+    def choose_source_exe(self) -> None:
+        current = Path(self.source.text().strip())
+        start_dir = str(current.parent) if current.is_file() else (str(current) if current.is_dir() else str(Path.home()))
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Chọn file EXE cần đóng gói",
+            start_dir,
+            "Tệp thực thi Windows (*.exe);;Tất cả tệp (*.*)"
+        )
         if file_path:
             self.source.setText(file_path)
+            self.app_exe.setText(Path(file_path).name)
+            self.tabs.setCurrentIndex(1)
 
     def choose_output(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Chọn thư mục lưu Setup")
