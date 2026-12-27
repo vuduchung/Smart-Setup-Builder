@@ -89,6 +89,7 @@ def build_setup_exe(project: dict[str, Any]) -> Path:
         "run_after_install": bool(project.get("run_after_install", True)),
         "allow_change_dir": bool(project.get("allow_change_dir", True)),
         "require_admin": bool(project.get("require_admin", False)),
+        "enable_silent": bool(project.get("enable_silent", True)),
         "theme_color": str(project.get("theme_color") or "#167C4A"),
         "show_license": bool(project.get("show_license", False) or str(project.get("license_text") or "").strip()),
         "license_text": str(project.get("license_text") or ""),
