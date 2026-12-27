@@ -10,6 +10,7 @@
 - Tạo mục gỡ cài đặt trong Windows Apps/Programs.
 - Chọn icon ICO cho file Setup và shortcut ứng dụng.
 - Lưu/mở cấu hình dự án JSON.
+- Hỗ trợ Silent Install qua tham số dòng lệnh, có nhật ký và mã thoát.
 - Setup.exe tự chứa payload ZIP và giao diện cài đặt Windows Forms.
 
 ## Cách hoạt động
@@ -25,6 +26,19 @@ Lần build đầu cần Internet để tải PySide6 và PyInstaller.
 
 ## Tạo Setup.exe từ ứng dụng
 Máy dùng để tạo bộ cài cần có trình biên dịch C# của .NET Framework (csc.exe). Smart Setup Builder tự dò compiler ở các vị trí Windows phổ biến. Nếu không có, cần cài .NET Framework Developer Pack/Targeting Pack tương ứng. Máy người dùng cuối chỉ cần Windows có .NET Framework 4.x, không cần cài Inno Setup hoặc Python.
+
+## Silent Install
+
+Trong tab **5. Nâng cao**, bật **Cho phép cài đặt im lặng** khi tạo bộ cài.
+
+- Cài đặt im lặng: `Setup_App.exe /S` hoặc `Setup_App.exe --silent`.
+- Nếu bộ cài có điều khoản: thêm `--accept-license` sau khi đã chấp thuận điều khoản.
+- Gỡ cài đặt im lặng: `uninstall.exe --uninstall /S`.
+- Dùng thư mục cài mặc định, không hiện wizard hay hộp thoại xác nhận.
+- Nhật ký: `%TEMP%\\SmartSetup_<TenUngDung>_silent.log`.
+- Mã thoát: 0 là thành công; mã khác 0 là lỗi. Nếu cần quyền Administrator, Windows vẫn yêu cầu xác nhận UAC.
+
+Silent mode không tự bỏ qua điều khoản sử dụng. Với bộ cài có điều khoản, cần truyền `--accept-license` để xác nhận đã chấp thuận.
 
 ## Công nghệ
 - Python + PySide6: giao diện Smart Setup Builder.
