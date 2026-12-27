@@ -198,9 +198,11 @@ internal sealed class InstallerForm : Form
         install.Enabled = false;
         browse.Enabled = false;
         progress.Visible = true;
+        string currentStage = "Chuẩn bị thư mục cài đặt";
         try
         {
             Directory.CreateDirectory(dest);
+            currentStage = "Giải nén dữ liệu";
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload.zip"))
             using (ZipArchive zip = new ZipArchive(s, ZipArchiveMode.Read))
             {
@@ -225,6 +227,7 @@ internal sealed class InstallerForm : Form
                 }
             }
 
+            currentStage = "Tạo trình gỡ cài đặt";
             string uninstaller = Path.Combine(dest, "uninstall.exe");
             File.Copy(Application.ExecutablePath, uninstaller, true);
 
@@ -232,6 +235,7 @@ internal sealed class InstallerForm : Form
             string appIcon = Path.Combine(dest, "_smartsetup_app.ico");
             if (!File.Exists(appIcon)) appIcon = Application.ExecutablePath;
 
+            currentStage = "Tạo shortcut";
             if (!String.IsNullOrEmpty(appTarget) && File.Exists(appTarget))
             {
                 if (desktop.Checked)
@@ -242,11 +246,13 @@ internal sealed class InstallerForm : Form
             if (startMenu.Checked)
                 CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, "Gỡ cài đặt.lnk"), uninstaller, dest, uninstaller, "--uninstall");
 
+            currentStage = "Đăng ký gỡ cài đặt trong Windows";
             RegisterUninstall(dest, uninstaller);
             status.Text = "Cài đặt hoàn tất.";
             progress.Value = progress.Maximum;
             MessageBox.Show(this, "Đã cài đặt " + config.AppName + " tại:\n" + dest, "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
+            currentStage = "Khởi chạy ứng dụng";
             if (config.RunAfterInstall && !String.IsNullOrWhiteSpace(config.AppExe))
             {
                 string exe = Path.Combine(dest, config.AppExe);
@@ -258,22 +264,41 @@ internal sealed class InstallerForm : Form
         {
             install.Enabled = true;
             browse.Enabled = config.AllowChangeDir;
-            MessageBox.Show(this, "Cài đặt thất bại:\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, "Cài đặt thất bại tại bước: " + currentStage + "\n\n" + ex.ToString(), "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
     private static void CreateShortcut(string link, string target, string working, string icon, string args)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(link));
-        Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-        object shell = Activator.CreateInstance(shellType);
-        object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { link });
-        Type t = shortcut.GetType();
-        t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { target });
-        t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { working });
-        t.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { args });
-        t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { icon });
-        t.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+        string script =
+            "$ErrorActionPreference='Stop';" +
+            "$shell=New-Object -ComObject WScript.Shell;" +
+            "$shortcut=$shell.CreateShortcut(" + PsLiteral(link) + ");" +
+            "$shortcut.TargetPath=" + PsLiteral(target) + ";" +
+            "$shortcut.WorkingDirectory=" + PsLiteral(working) + ";" +
+            "$shortcut.Arguments=" + PsLiteral(args) + ";" +
+            "$shortcut.IconLocation=" + PsLiteral(icon) + ";" +
+            "$shortcut.Save();";
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded);
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        using (Process p = Process.Start(psi))
+        {
+            string stdout = p.StandardOutput.ReadToEnd();
+            string stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+                throw new Exception("Không tạo được shortcut: " + link + Environment.NewLine + stderr + stdout);
+        }
+    }
+
+    private static string PsLiteral(string value)
+    {
+        return "'" + (value ?? "").Replace("'", "''") + "'";
     }
 
     private void RegisterUninstall(string dest, string uninstaller)
