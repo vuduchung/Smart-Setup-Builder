@@ -401,6 +401,40 @@ internal sealed class InstallerForm : Form
 
 internal static class Program
 {
+    // Program owns the silent installer path, so it needs its own shortcut helper.
+    private static void CreateShortcut(string link, string target, string working, string icon, string args)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(link));
+        string script =
+            "$ErrorActionPreference='Stop';" +
+            "$shell=New-Object -ComObject WScript.Shell;" +
+            "$shortcut=$shell.CreateShortcut(" + PsLiteral(link) + ");" +
+            "$shortcut.TargetPath=" + PsLiteral(target) + ";" +
+            "$shortcut.WorkingDirectory=" + PsLiteral(working) + ";" +
+            "$shortcut.Arguments=" + PsLiteral(args) + ";" +
+            "$shortcut.IconLocation=" + PsLiteral(icon) + ";" +
+            "$shortcut.Save();";
+        string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded);
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+        using (Process p = Process.Start(psi))
+        {
+            string stdout = p.StandardOutput.ReadToEnd();
+            string stderr = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+                throw new Exception("Không tạo được shortcut: " + link + Environment.NewLine + stderr + stdout);
+        }
+    }
+
+    private static string PsLiteral(string value)
+    {
+        return "'" + (value ?? "").Replace("'", "''") + "'";
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
