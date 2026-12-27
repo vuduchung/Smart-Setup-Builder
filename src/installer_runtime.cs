@@ -1,0 +1,343 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+internal sealed class SetupConfig
+{
+    public string AppName = "Application";
+    public string Version = "1.0.0";
+    public string Publisher = "";
+    public string Description = "";
+    public string AppExe = "";
+    public bool DesktopShortcut = true;
+    public bool StartMenuShortcut = true;
+    public bool RunAfterInstall = true;
+    public bool AllowChangeDir = true;
+    public bool RequireAdmin = false;
+
+    public static SetupConfig Load()
+    {
+        SetupConfig c = new SetupConfig();
+        Assembly a = Assembly.GetExecutingAssembly();
+        using (Stream s = a.GetManifestResourceStream("SetupConfig.txt"))
+        {
+            if (s == null) throw new Exception("Missing installer configuration.");
+            using (StreamReader r = new StreamReader(s, Encoding.ASCII))
+            {
+                string line;
+                while ((line = r.ReadLine()) != null)
+                {
+                    int p = line.IndexOf('=');
+                    if (p < 1) continue;
+                    string key = line.Substring(0, p);
+                    string value = Encoding.UTF8.GetString(Convert.FromBase64String(line.Substring(p + 1)));
+                    switch (key)
+                    {
+                        case "app_name": c.AppName = value; break;
+                        case "version": c.Version = value; break;
+                        case "publisher": c.Publisher = value; break;
+                        case "description": c.Description = value; break;
+                        case "app_exe": c.AppExe = value; break;
+                        case "desktop_shortcut": c.DesktopShortcut = value == "1"; break;
+                        case "start_menu_shortcut": c.StartMenuShortcut = value == "1"; break;
+                        case "run_after_install": c.RunAfterInstall = value == "1"; break;
+                        case "allow_change_dir": c.AllowChangeDir = value == "1"; break;
+                        case "require_admin": c.RequireAdmin = value == "1"; break;
+                    }
+                }
+            }
+        }
+        return c;
+    }
+}
+
+internal sealed class InstallerForm : Form
+{
+    private readonly SetupConfig config;
+    private TextBox destination;
+    private CheckBox desktop;
+    private CheckBox startMenu;
+    private ProgressBar progress;
+    private Label status;
+    private Button install;
+    private Button browse;
+
+    public InstallerForm(SetupConfig c)
+    {
+        config = c;
+        Text = "Cài đặt " + c.AppName;
+        Width = 620;
+        Height = 410;
+        MinimumSize = new Size(620, 410);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 9F);
+        BackColor = Color.White;
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+        Label title = new Label();
+        title.Text = c.AppName;
+        title.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
+        title.ForeColor = Color.FromArgb(28, 43, 65);
+        title.SetBounds(28, 22, 550, 42);
+        Controls.Add(title);
+
+        Label version = new Label();
+        version.Text = "Phiên bản " + c.Version + (String.IsNullOrEmpty(c.Publisher) ? "" : "  •  " + c.Publisher);
+        version.SetBounds(30, 68, 550, 24);
+        Controls.Add(version);
+
+        Label desc = new Label();
+        desc.Text = c.Description;
+        desc.SetBounds(30, 98, 550, 42);
+        Controls.Add(desc);
+
+        Label folder = new Label();
+        folder.Text = "Thư mục cài đặt";
+        folder.SetBounds(30, 155, 540, 22);
+        Controls.Add(folder);
+
+        destination = new TextBox();
+        destination.SetBounds(30, 180, 450, 28);
+        destination.Text = DefaultFolder();
+        Controls.Add(destination);
+
+        browse = new Button();
+        browse.Text = "Duyệt...";
+        browse.SetBounds(490, 178, 88, 30);
+        browse.Enabled = c.AllowChangeDir;
+        browse.Click += BrowseFolder;
+        Controls.Add(browse);
+
+        desktop = new CheckBox();
+        desktop.Text = "Tạo biểu tượng ngoài Desktop";
+        desktop.Checked = c.DesktopShortcut;
+        desktop.SetBounds(30, 225, 250, 25);
+        Controls.Add(desktop);
+
+        startMenu = new CheckBox();
+        startMenu.Text = "Tạo lối tắt trong Start Menu";
+        startMenu.Checked = c.StartMenuShortcut;
+        startMenu.SetBounds(30, 253, 280, 25);
+        Controls.Add(startMenu);
+
+        progress = new ProgressBar();
+        progress.SetBounds(30, 292, 548, 18);
+        progress.Visible = false;
+        Controls.Add(progress);
+
+        status = new Label();
+        status.Text = "Sẵn sàng cài đặt.";
+        status.SetBounds(30, 315, 420, 22);
+        Controls.Add(status);
+
+        install = new Button();
+        install.Text = "Cài đặt";
+        install.BackColor = Color.FromArgb(22, 124, 74);
+        install.ForeColor = Color.White;
+        install.FlatStyle = FlatStyle.Flat;
+        install.SetBounds(385, 345, 92, 34);
+        install.Click += InstallClick;
+        Controls.Add(install);
+
+        Button cancel = new Button();
+        cancel.Text = "Thoát";
+        cancel.SetBounds(486, 345, 92, 34);
+        cancel.Click += delegate { Close(); };
+        Controls.Add(cancel);
+    }
+
+    private string DefaultFolder()
+    {
+        string basePath;
+        if (config.RequireAdmin)
+            basePath = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        else
+            basePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+        return Path.Combine(basePath, config.AppName);
+    }
+
+    private void BrowseFolder(object sender, EventArgs e)
+    {
+        using (FolderBrowserDialog d = new FolderBrowserDialog())
+        {
+            d.SelectedPath = destination.Text;
+            d.Description = "Chọn thư mục cài đặt";
+            if (d.ShowDialog(this) == DialogResult.OK) destination.Text = d.SelectedPath;
+        }
+    }
+
+    private void InstallClick(object sender, EventArgs e)
+    {
+        if (String.IsNullOrWhiteSpace(destination.Text))
+        {
+            MessageBox.Show(this, "Vui lòng chọn thư mục cài đặt.", "Thiếu thông tin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        string dest = Path.GetFullPath(destination.Text.Trim());
+        if (Directory.Exists(dest) && Directory.GetFileSystemEntries(dest).Length > 0)
+        {
+            if (MessageBox.Show(this, "Thư mục đích không trống. Tiếp tục cài đặt?", "Xác nhận", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+        }
+
+        install.Enabled = false;
+        browse.Enabled = false;
+        progress.Visible = true;
+        try
+        {
+            Directory.CreateDirectory(dest);
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload.zip"))
+            using (ZipArchive zip = new ZipArchive(s, ZipArchiveMode.Read))
+            {
+                List<ZipArchiveEntry> entries = new List<ZipArchiveEntry>();
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                    if (!String.IsNullOrEmpty(entry.Name)) entries.Add(entry);
+                progress.Minimum = 0;
+                progress.Maximum = Math.Max(1, entries.Count);
+                int index = 0;
+                foreach (ZipArchiveEntry entry in entries)
+                {
+                    string target = Path.GetFullPath(Path.Combine(dest, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                    string root = dest.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Gói cài đặt chứa đường dẫn không an toàn.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    entry.ExtractToFile(target, true);
+                    index++;
+                    progress.Value = index;
+                    status.Text = "Đang cài: " + entry.Name;
+                    Application.DoEvents();
+                }
+            }
+
+            string uninstaller = Path.Combine(dest, "uninstall.exe");
+            File.Copy(Application.ExecutablePath, uninstaller, true);
+
+            string appTarget = String.IsNullOrWhiteSpace(config.AppExe) ? null : Path.Combine(dest, config.AppExe);
+            string appIcon = Path.Combine(dest, "_smartsetup_app.ico");
+            if (!File.Exists(appIcon)) appIcon = Application.ExecutablePath;
+
+            if (!String.IsNullOrEmpty(appTarget) && File.Exists(appTarget))
+            {
+                if (desktop.Checked)
+                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+                if (startMenu.Checked)
+                    CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, config.AppName + ".lnk"), appTarget, dest, appIcon, "");
+            }
+            if (startMenu.Checked)
+                CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName, "Gỡ cài đặt.lnk"), uninstaller, dest, uninstaller, "--uninstall");
+
+            RegisterUninstall(dest, uninstaller);
+            status.Text = "Cài đặt hoàn tất.";
+            progress.Value = progress.Maximum;
+            MessageBox.Show(this, "Đã cài đặt " + config.AppName + " tại:\n" + dest, "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            if (config.RunAfterInstall && !String.IsNullOrWhiteSpace(config.AppExe))
+            {
+                string exe = Path.Combine(dest, config.AppExe);
+                if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dest });
+            }
+            Close();
+        }
+        catch (Exception ex)
+        {
+            install.Enabled = true;
+            browse.Enabled = config.AllowChangeDir;
+            MessageBox.Show(this, "Cài đặt thất bại:\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static void CreateShortcut(string link, string target, string working, string icon, string args)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(link));
+        Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+        object shell = Activator.CreateInstance(shellType);
+        object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { link });
+        Type t = shortcut.GetType();
+        t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { target });
+        t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { working });
+        t.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { args });
+        t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { icon });
+        t.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+    }
+
+    private void RegisterUninstall(string dest, string uninstaller)
+    {
+        string keyName = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartSetup_" + config.AppName;
+        using (RegistryKey key = Registry.CurrentUser.CreateSubKey(keyName))
+        {
+            key.SetValue("DisplayName", config.AppName);
+            key.SetValue("DisplayVersion", config.Version);
+            key.SetValue("Publisher", config.Publisher);
+            key.SetValue("InstallLocation", dest);
+            key.SetValue("UninstallString", "\"" + uninstaller + "\" --uninstall");
+            key.SetValue("DisplayIcon", uninstaller);
+        }
+    }
+}
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        SetupConfig config = SetupConfig.Load();
+        if (Array.IndexOf(args, "--uninstall") >= 0)
+        {
+            if (MessageBox.Show("Bạn có chắc muốn gỡ " + config.AppName + " khỏi máy tính?", "Gỡ cài đặt", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                Uninstall(config);
+            return;
+        }
+
+        if (config.RequireAdmin && !IsAdministrator())
+        {
+            ProcessStartInfo start = new ProcessStartInfo(Application.ExecutablePath, "--install");
+            start.Verb = "runas";
+            try { Process.Start(start); } catch { }
+            return;
+        }
+
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new InstallerForm(config));
+    }
+
+    private static bool IsAdministrator()
+    {
+        try
+        {
+            System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent();
+            System.Security.Principal.WindowsPrincipal p = new System.Security.Principal.WindowsPrincipal(id);
+            return p.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
+    }
+
+    private static void Uninstall(SetupConfig config)
+    {
+        string installDir = Path.GetDirectoryName(Application.ExecutablePath);
+        try
+        {
+            string desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), config.AppName + ".lnk");
+            if (File.Exists(desktop)) File.Delete(desktop);
+            string menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", config.AppName);
+            if (Directory.Exists(menu)) Directory.Delete(menu, true);
+            string keyName = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartSetup_" + config.AppName;
+            Registry.CurrentUser.DeleteSubKeyTree(keyName, false);
+        }
+        catch { }
+
+        string batch = Path.Combine(Path.GetTempPath(), "smartsetup_remove_" + Guid.NewGuid().ToString("N") + ".bat");
+        string exe = Application.ExecutablePath;
+        string body = "@echo off\r\ntimeout /t 2 /nobreak >nul\r\ndel /f /q \"" + exe + "\"\r\nrmdir /s /q \"" + installDir + "\"\r\ndel /f /q \"%~f0\"\r\n";
+        File.WriteAllText(batch, body, Encoding.Default);
+        Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + batch + "\"") { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
+    }
+}
