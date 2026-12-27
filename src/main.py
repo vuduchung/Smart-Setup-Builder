@@ -204,7 +204,14 @@ class SetupBuilder(QMainWindow):
         outer = QVBoxLayout(page)
         self.admin = QCheckBox("Yêu cầu quyền Administrator khi cài đặt")
         self.admin.setChecked(True)
+        self.enable_silent = QCheckBox("Cho phép cài đặt im lặng (Silent Install)")
+        self.enable_silent.setChecked(True)
         outer.addWidget(self.admin)
+        outer.addWidget(self.enable_silent)
+        silent_hint = QLabel("Khi bật, người dùng có thể chạy Setup.exe /S hoặc Setup.exe --silent để cài không hiện giao diện. Có thể dùng --accept-license nếu bộ cài có điều khoản.")
+        silent_hint.setObjectName("hint")
+        silent_hint.setWordWrap(True)
+        outer.addWidget(silent_hint)
         outer.addWidget(QLabel("Bộ cài tự giải nén dữ liệu ZIP tích hợp bên trong, không cần Inno Setup."))
         outer.addWidget(QLabel("Tính năng mật khẩu, Registry, lệnh trước/sau cài đặt và Silent Install sẽ được mở rộng ở bản tiếp theo."))
         outer.addStretch()
@@ -289,6 +296,7 @@ class SetupBuilder(QMainWindow):
             "start_menu_shortcut": self.start_menu.isChecked(),
             "run_after_install": self.run_after.isChecked(),
             "require_admin": self.admin.isChecked(),
+            "enable_silent": self.enable_silent.isChecked(),
         }
 
     def _apply_project(self, data: dict) -> None:
@@ -312,6 +320,7 @@ class SetupBuilder(QMainWindow):
         self.start_menu.setChecked(bool(data.get("start_menu_shortcut", True)))
         self.run_after.setChecked(bool(data.get("run_after_install", True)))
         self.admin.setChecked(bool(data.get("require_admin", True)))
+        self.enable_silent.setChecked(bool(data.get("enable_silent", True)))
 
     def _sync_status(self) -> None:
         self.status.setText("Bộ máy cài đặt riêng: Sẵn sàng")
