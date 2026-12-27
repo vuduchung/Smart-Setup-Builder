@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 
 from core.project import load_project, new_project, save_project
-from core.inno import compile_script, find_iscc, generate_script
+from core.installer_engine import build_setup_exe
 
 
 class SetupBuilder(QMainWindow):
@@ -256,7 +256,7 @@ class SetupBuilder(QMainWindow):
         self.admin.setChecked(bool(data.get("require_admin", True)))
 
     def _sync_status(self) -> None:
-        self.status.setText("Inno Setup: " + ("Đã phát hiện" if find_iscc() else "Chưa cài"))
+        self.status.setText("Bộ máy cài đặt riêng: Sẵn sàng")
 
     def new_project(self) -> None:
         answer = QMessageBox.question(self, "Dự án mới", "Tạo dự án mới? Hãy lưu dự án hiện tại trước nếu cần.")
@@ -290,30 +290,36 @@ class SetupBuilder(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Không mở được dự án", str(exc))
 
-    def _generate(self) -> Path:
-        data = self._collect()
-        output = Path(data["output_dir"]) if data["output_dir"] else Path.home() / "Desktop"
-        script = output / "SmartSetup.iss"
-        return generate_script(data, script)
-
     def preview_script(self) -> None:
-        try:
-            script = self._generate()
-            QMessageBox.information(self, "Script Inno Setup", f"Đã tạo script:\n{script}\n\nBạn có thể mở file .iss để xem hoặc chỉnh sửa.")
-        except Exception as exc:
-            QMessageBox.critical(self, "Không tạo được script", str(exc))
+        data = self._collect()
+        source = Path(data["source_path"]) if data["source_path"] else None
+        if not data["app_name"] or not source or not source.exists():
+            QMessageBox.warning(self, "Thiếu thông tin", "Hãy nhập tên phần mềm và chọn thư mục/file nguồn hợp lệ.")
+            return
+        QMessageBox.information(
+            self,
+            "Bộ cài độc lập",
+            "Smart Setup Builder sẽ tạo một file Setup.exe tự giải nén, "
+            "có giao diện cài đặt riêng, không cần Inno Setup hoặc phần mềm hỗ trợ bên ngoài."
+        )
 
     def build_setup(self) -> None:
         try:
-            script = self._generate()
-            result = compile_script(script, Path(self.output.text().strip() or script.parent))
-            if result.returncode != 0:
-                details = (result.stdout or "") + "\n" + (result.stderr or "")
-                QMessageBox.critical(self, "Biên dịch thất bại", details[-5000:] or "Inno Setup báo lỗi.")
-                return
-            QMessageBox.information(self, "Hoàn tất", f"Đã tạo bộ cài tại:\n{self.output.text().strip() or script.parent}")
+            data = self._collect()
+            self.status.setText("Đang tạo bộ cài độc lập...")
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            QApplication.processEvents()
+            setup_path = build_setup_exe(data)
+            QMessageBox.information(
+                self, "Hoàn tất",
+                f"Đã tạo bộ cài độc lập:\n{setup_path}\n\n"
+                "File Setup.exe không cần Inno Setup hoặc Python để chạy trên máy cài đặt."
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Không tạo được Setup", str(exc))
+        finally:
+            QApplication.restoreOverrideCursor()
+            self._sync_status()
 
 
 def main() -> int:
