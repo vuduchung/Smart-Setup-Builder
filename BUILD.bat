@@ -43,7 +43,7 @@ echo [4/4] Building application...
 if not exist "assets\smart_setup_builder.ico" goto :missing_icon
 if not exist "src\main.py" goto :missing_source
 
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onefile --name SmartSetupBuilder --icon "assets\smart_setup_builder.ico" --add-data "assets;assets" --collect-all PySide6 "src\main.py" >> "%LOG%" 2>&1
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean --windowed --onefile --name SmartSetupBuilder --icon "assets\smart_setup_builder.ico" --add-data "assets;assets" --add-data "src\installer_runtime.cs;src" --collect-all PySide6 "src\main.py" >> "%LOG%" 2>&1
 if errorlevel 1 goto :fail
 
 echo.
