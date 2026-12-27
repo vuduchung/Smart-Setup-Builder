@@ -5,12 +5,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 from typing import Any
 import zipfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 RUNTIME_SOURCE = ROOT / "src" / "installer_runtime.cs"
 
 
