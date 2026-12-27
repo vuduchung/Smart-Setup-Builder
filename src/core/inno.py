@@ -10,6 +10,9 @@ from typing import Any
 def find_iscc() -> str | None:
     candidates = [
         shutil.which("ISCC"),
+        os.path.expandvars(r"%ProgramFiles%\Inno Setup 7\ISCC.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"),
         os.path.expandvars(r"%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"),
         os.path.expandvars(r"%ProgramFiles%\Inno Setup 6\ISCC.exe"),
         os.path.expandvars(r"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"),
@@ -102,7 +105,7 @@ def compile_script(script_path: Path, output_dir: Path) -> subprocess.CompletedP
     compiler = find_iscc()
     if not compiler:
         raise FileNotFoundError(
-            "Không tìm thấy Inno Setup Compiler (ISCC.exe). Hãy cài Inno Setup 6."
+            "Không tìm thấy Inno Setup Compiler (ISCC.exe). Hãy cài Inno Setup 6 hoặc 7."
         )
     output_dir.mkdir(parents=True, exist_ok=True)
     return subprocess.run(
