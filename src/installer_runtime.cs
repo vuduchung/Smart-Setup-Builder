@@ -85,8 +85,8 @@ internal sealed class InstallerForm : Form
         Text = "Cài đặt " + c.AppName;
         int bannerOffset = HasResource("WelcomeImage") ? 70 : 0;
         Width = 660;
-        Height = (c.ShowLicense ? 510 : 450) + bannerOffset;
-        MinimumSize = new Size(660, (c.ShowLicense ? 510 : 450) + bannerOffset);
+        Height = (c.ShowLicense ? 610 : 450) + bannerOffset;
+        MinimumSize = new Size(660, (c.ShowLicense ? 610 : 450) + bannerOffset);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.White;
@@ -156,13 +156,13 @@ internal sealed class InstallerForm : Form
         install.BackColor = ParseThemeColor(c.ThemeColor);
         install.ForeColor = Color.White;
         install.FlatStyle = FlatStyle.Flat;
-        install.SetBounds(405, (c.ShowLicense ? 445 : 385) + bannerOffset, 105, 34);
+        install.SetBounds(405, (c.ShowLicense ? 545 : 385) + bannerOffset, 105, 34);
         install.Click += InstallClick;
         Controls.Add(install);
 
         Button cancel = new Button();
         cancel.Text = "Thoát";
-        cancel.SetBounds(520, (c.ShowLicense ? 445 : 385) + bannerOffset, 92, 34);
+        cancel.SetBounds(520, (c.ShowLicense ? 545 : 385) + bannerOffset, 92, 34);
         cancel.Click += delegate { Close(); };
         Controls.Add(cancel);
 
@@ -172,14 +172,18 @@ internal sealed class InstallerForm : Form
             acceptLicense.Text = "Tôi đã đọc và đồng ý với điều khoản sử dụng";
             acceptLicense.SetBounds(30, 345 + bannerOffset, 580, 25);
             Controls.Add(acceptLicense);
-            Button viewLicense = new Button();
-            viewLicense.Text = "Xem điều khoản";
-            viewLicense.SetBounds(30, 375 + bannerOffset, 125, 28);
-            viewLicense.Click += delegate {
-                MessageBox.Show(this, String.IsNullOrWhiteSpace(c.LicenseText) ? "Không có nội dung điều khoản." : c.LicenseText,
-                    "Điều khoản sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            };
-            Controls.Add(viewLicense);
+            Label licenseLabel = new Label();
+            licenseLabel.Text = "Điều khoản sử dụng:";
+            licenseLabel.SetBounds(30, 375 + bannerOffset, 580, 22);
+            Controls.Add(licenseLabel);
+            TextBox licenseText = new TextBox();
+            licenseText.Multiline = true;
+            licenseText.ReadOnly = true;
+            licenseText.ScrollBars = ScrollBars.Vertical;
+            licenseText.BackColor = Color.FromArgb(248, 250, 252);
+            licenseText.Text = c.LicenseText;
+            licenseText.SetBounds(30, 400 + bannerOffset, 580, 125);
+            Controls.Add(licenseText);
             acceptLicense.CheckedChanged += delegate { install.Enabled = acceptLicense.Checked; };
             install.Enabled = false;
         }
