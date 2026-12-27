@@ -83,9 +83,10 @@ internal sealed class InstallerForm : Form
     {
         config = c;
         Text = "Cài đặt " + c.AppName;
+        int bannerOffset = HasResource("WelcomeImage") ? 70 : 0;
         Width = 660;
-        Height = c.ShowLicense ? 510 : 450;
-        MinimumSize = new Size(660, c.ShowLicense ? 510 : 450);
+        Height = (c.ShowLicense ? 510 : 450) + bannerOffset;
+        MinimumSize = new Size(660, (c.ShowLicense ? 510 : 450) + bannerOffset);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9F);
         BackColor = Color.White;
@@ -95,12 +96,15 @@ internal sealed class InstallerForm : Form
         title.Text = c.AppName;
         title.Font = new Font("Segoe UI", 20F, FontStyle.Bold);
         title.ForeColor = Color.FromArgb(28, 43, 65);
-        title.SetBounds(28, 22, 550, 42);
+        title.SetBounds(HasResource("LogoImage") ? 110 : 28, 22, 500, 42);
         Controls.Add(title);
+        AddImageResource("LogoImage", 30, 20, 64, 64, PictureBoxSizeMode.Zoom);
+        if (bannerOffset > 0)
+            AddImageResource("WelcomeImage", 30, 145, 580, 55, PictureBoxSizeMode.Zoom);
 
         Label version = new Label();
         version.Text = "Phiên bản " + c.Version + (String.IsNullOrEmpty(c.Publisher) ? "" : "  •  " + c.Publisher);
-        version.SetBounds(30, 68, 550, 24);
+        version.SetBounds(HasResource("LogoImage") ? 112 : 30, 68, 500, 24);
         Controls.Add(version);
 
         Label desc = new Label();
@@ -110,17 +114,17 @@ internal sealed class InstallerForm : Form
 
         Label folder = new Label();
         folder.Text = "Thư mục cài đặt";
-        folder.SetBounds(30, 155, 540, 22);
+        folder.SetBounds(30, 155 + bannerOffset, 540, 22);
         Controls.Add(folder);
 
         destination = new TextBox();
-        destination.SetBounds(30, 180, 450, 28);
+        destination.SetBounds(30, 180 + bannerOffset, 450, 28);
         destination.Text = DefaultFolder();
         Controls.Add(destination);
 
         browse = new Button();
         browse.Text = "Duyệt...";
-        browse.SetBounds(490, 178, 88, 30);
+        browse.SetBounds(490, 178 + bannerOffset, 88, 30);
         browse.Enabled = c.AllowChangeDir;
         browse.Click += BrowseFolder;
         Controls.Add(browse);
@@ -128,23 +132,23 @@ internal sealed class InstallerForm : Form
         desktop = new CheckBox();
         desktop.Text = "Tạo biểu tượng ngoài Desktop";
         desktop.Checked = c.DesktopShortcut;
-        desktop.SetBounds(30, 225, 250, 25);
+        desktop.SetBounds(30, 225 + bannerOffset, 250, 25);
         Controls.Add(desktop);
 
         startMenu = new CheckBox();
         startMenu.Text = "Tạo lối tắt trong Start Menu";
         startMenu.Checked = c.StartMenuShortcut;
-        startMenu.SetBounds(30, 253, 280, 25);
+        startMenu.SetBounds(30, 253 + bannerOffset, 280, 25);
         Controls.Add(startMenu);
 
         progress = new ProgressBar();
-        progress.SetBounds(30, 292, 548, 18);
+        progress.SetBounds(30, 292 + bannerOffset, 548, 18);
         progress.Visible = false;
         Controls.Add(progress);
 
         status = new Label();
         status.Text = "Sẵn sàng cài đặt.";
-        status.SetBounds(30, 315, 420, 22);
+        status.SetBounds(30, 315 + bannerOffset, 420, 22);
         Controls.Add(status);
 
         install = new Button();
@@ -152,13 +156,13 @@ internal sealed class InstallerForm : Form
         install.BackColor = ParseThemeColor(c.ThemeColor);
         install.ForeColor = Color.White;
         install.FlatStyle = FlatStyle.Flat;
-        install.SetBounds(405, c.ShowLicense ? 445 : 385, 105, 34);
+        install.SetBounds(405, (c.ShowLicense ? 445 : 385) + bannerOffset, 105, 34);
         install.Click += InstallClick;
         Controls.Add(install);
 
         Button cancel = new Button();
         cancel.Text = "Thoát";
-        cancel.SetBounds(520, c.ShowLicense ? 445 : 385, 92, 34);
+        cancel.SetBounds(520, (c.ShowLicense ? 445 : 385) + bannerOffset, 92, 34);
         cancel.Click += delegate { Close(); };
         Controls.Add(cancel);
 
@@ -168,21 +172,45 @@ internal sealed class InstallerForm : Form
             acceptLicense.Text = "Tôi đã đọc và đồng ý với điều khoản sử dụng";
             acceptLicense.SetBounds(30, 345, 580, 25);
             Controls.Add(acceptLicense);
-            TextBox license = new TextBox();
-            license.Multiline = true;
-            license.ReadOnly = true;
-            license.ScrollBars = ScrollBars.Vertical;
-            license.Text = c.LicenseText;
-            license.SetBounds(30, 405, 580, 32);
-            license.Visible = false;
-            Controls.Add(license);
-            Label licenseLabel = new Label();
-            licenseLabel.Text = "Điều khoản: " + (String.IsNullOrWhiteSpace(c.LicenseText) ? "Vui lòng đọc và đồng ý." : "Đã cung cấp điều khoản trong cấu hình.");
-            licenseLabel.SetBounds(30, 375, 580, 22);
-            Controls.Add(licenseLabel);
+            Button viewLicense = new Button();
+            viewLicense.Text = "Xem điều khoản";
+            viewLicense.SetBounds(30, 375, 125, 28);
+            viewLicense.Click += delegate {
+                MessageBox.Show(this, String.IsNullOrWhiteSpace(c.LicenseText) ? "Không có nội dung điều khoản." : c.LicenseText,
+                    "Điều khoản sử dụng", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            Controls.Add(viewLicense);
             acceptLicense.CheckedChanged += delegate { install.Enabled = acceptLicense.Checked; };
             install.Enabled = false;
         }
+    }
+
+    private static bool HasResource(string name)
+    {
+        return Assembly.GetExecutingAssembly().GetManifestResourceInfo(name) != null;
+    }
+
+    private void AddImageResource(string name, int x, int y, int width, int height, PictureBoxSizeMode mode)
+    {
+        try
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            {
+                if (stream == null) return;
+                PictureBox box = new PictureBox();
+                using (MemoryStream copy = new MemoryStream())
+                {
+                    stream.CopyTo(copy);
+                    copy.Position = 0;
+                    box.Image = Image.FromStream(copy);
+                    box.Image = new Bitmap(box.Image);
+                }
+                box.SizeMode = mode;
+                box.SetBounds(x, y, width, height);
+                Controls.Add(box);
+            }
+        }
+        catch { }
     }
 
     private static Color ParseThemeColor(string value)
